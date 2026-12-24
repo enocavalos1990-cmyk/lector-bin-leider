@@ -48,17 +48,57 @@
 const video=document.querySelector('#video'), statusEl=document.querySelector('#status'), rows=document.querySelector('#rows'), empty=document.querySelector('#empty'), last=document.querySelector('#last'), full=document.querySelector('#full'), count=document.querySelector('#count');
 let stream=null, detector=null, running=false, scans=[], seen=new Set(), lastRaw='', lastAt=0, audioCtx=null, torchOn=false, qrEditMode=false, editTarget=null; const STORAGE_KEY='lector-bin-leider-scans-v1', SESSION_KEY='lector-bin-leider-session-v1', HISTORY_KEY='lector-bin-leider-history-v1', RECEPTION_KEY='lector-bin-leider-reception-v1'; let weighSession=null, weighHistory=[], receptionRows=[], selectedTare=null;
 let receptionMode='qr';
+const activeStoreKeys=[STORAGE_KEY,SESSION_KEY,RECEPTION_KEY,'lector-bin-leider-calibres-v1'];
+let observedActiveStore=null;
+function rememberActiveStore(){observedActiveStore=new Map(activeStoreKeys.map(key=>[key,localStorage.getItem(key)]))}
+function writeActiveStore(key,value){localStorage.setItem(key,value);if(observedActiveStore)observedActiveStore.set(key,value)}
+function concurrentWeighMessage(){
+ const msg='Este pesaje cambió en otra pestaña. No se guardaron tus cambios; conserva los datos pendientes y recarga antes de continuar.';
+ showWeighMessage(msg,true);statusEl.textContent=msg;statusEl.className='status err';
+}
+function activeStoreMatches(){
+ try{if(observedActiveStore&&activeStoreKeys.every(key=>localStorage.getItem(key)===observedActiveStore.get(key)))return true}catch(e){}
+ concurrentWeighMessage();return false;
+}
+function readLatestHistory(){
+ const raw=localStorage.getItem(HISTORY_KEY),saved=raw===null?[]:JSON.parse(raw);
+ if(!Array.isArray(saved))throw Error('Historial inválido');return saved;
+}
+function historyStorageKey(p){
+ return p?.id||'legacy:'+JSON.stringify([p?.started,p?.day,p?.name,p?.mode]);
+}
+function latestHistoryItem(i){
+ const shown=weighHistory[i];if(!shown)return null;
+ const latest=readLatestHistory(),key=historyStorageKey(shown);
+ const matches=latest.map((p,index)=>historyStorageKey(p)===key?index:-1).filter(index=>index!==-1);
+ if(matches.length!==1){weighHistory=latest;renderHistory();showWeighMessage('El historial cambió en otra pestaña. Selecciona nuevamente el pesaje.',true);return null}
+ return {history:latest,index:matches[0],record:latest[matches[0]],shown};
+}
+// Serialize writes between tabs where supported. On legacy browsers, the stored
+// session/snapshot check still rejects stale writes rather than silently replacing them.
+function runPesajeWrite(task){
+ const perform=()=>{try{return task()}catch(e){
+  showWeighMessage('No se pudo guardar. Conserva los datos pendientes y exporta una copia antes de recargar.',true);
+  statusEl.textContent='No se pudo guardar el pesaje.';statusEl.className='status err';
+ }};
+ if(typeof navigator!=='undefined'&&navigator.locks?.request){
+  return navigator.locks.request('lector-bin-leider-pesaje-write',perform).catch(()=>{showWeighMessage('No se pudo acceder al pesaje. Intenta nuevamente.',true)});
+ }
+ return perform();
+}
 function showQr(){if(weighSession?.mode!=='qr')return;receptionMode='qr';document.querySelector('#calibrePanel').style.display='none';if(!weighSession||weighSession.ended){const m=document.querySelector('#weightMessage');m.textContent='Primero inicia el pesaje.';m.className='status err';return}syncScansFromReception();render();document.querySelector('#receptionView').style.display='none';document.querySelector('#qrView').style.display='block'}
 function showReception(){stop();document.querySelector('#qrView').style.display='none';document.querySelector('#receptionView').style.display='block'}
 function exportReception(){if(!receptionRows.length)return;const data=receptionRows.map((r,i)=>({'N°':i+1,'Código QR':r.qr||'','Tarja':'','Peso bruto':r.gross,'Peso neto':r.net,'Peso terreno':'','Variedad':''}));downloadExcel(data,'peso_recepcion_'+new Date().toISOString().slice(0,10))}
-function saveScans(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(scans))}catch(e){}}
+function saveScans(){try{writeActiveStore(STORAGE_KEY,JSON.stringify(scans))}catch(e){}}
 function syncScansFromReception(){scans=receptionRows.filter(r=>r.qr).map(r=>({folio:r.folio||r.qr,last4:r.qr,manual:r.manual||false}));seen=new Set(scans.filter(x=>x.folio&&x.folio!=='NN').map(x=>x.folio));}
 function assignQr(r){let i=editTarget!==null?editTarget:receptionRows.findIndex(x=>!x.qr&&x.gross!==''&&x.gross!==null&&x.gross!==undefined&&!x.skipAuto);let extra=false;if(i<0){receptionRows.push({gross:'',net:'',tare:selectedTare,qr:'',folio:'',manual:false,skipAuto:false});i=receptionRows.length-1;extra=true}receptionRows[i].qr=r.last4;receptionRows[i].folio=r.folio;receptionRows[i].manual=!!r.manual;if(editTarget!==null)editTarget=null;saveReception();syncScansFromReception();renderReception();render();if(extra){statusEl.textContent='Hay más QR que kilos ingresados. Por favor, revisar.';statusEl.className='status err'}return {extra}}
-function saveReception(){try{localStorage.setItem(RECEPTION_KEY,JSON.stringify({rows:receptionRows,tare:selectedTare}))}catch(e){}}
+function saveReception(){try{writeActiveStore(RECEPTION_KEY,JSON.stringify({rows:receptionRows,tare:selectedTare}))}catch(e){}}
 function restoreReception(){try{const x=JSON.parse(localStorage.getItem(RECEPTION_KEY)||'null');if(x&&Array.isArray(x.rows)){receptionRows=x.rows;selectedTare=x.tare===44?44:x.tare===41?41:null}}catch(e){receptionRows=[];selectedTare=null}renderReception()}
-function setTare(n){selectedTare=n===44?44:41;document.querySelector('#tara41').checked=selectedTare===41;document.querySelector('#tara44').checked=selectedTare===44;saveReception()}
+function setTare(n){return runPesajeWrite(()=>setTareImpl(n))}
+function setTareImpl(n){if(!activeWeighing()||!activeStoreMatches()){renderReception();return}selectedTare=n===44?44:41;document.querySelector('#tara41').checked=selectedTare===41;document.querySelector('#tara44').checked=selectedTare===44;saveReception()}
 function renderReception(){const body=document.querySelector('#weightRows'),emp=document.querySelector('#weightEmpty'),cnt=document.querySelector('#weightCount');if(!body)return;body.innerHTML=receptionRows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+(r.qr||'—')+'</b></td><td>'+r.gross+'</td><td>'+r.net+'</td></tr>').join('');emp.style.display=receptionRows.length?'none':'block';cnt.textContent=receptionRows.length;document.querySelector('#tara41').checked=selectedTare===41;document.querySelector('#tara44').checked=selectedTare===44;const qwm=document.querySelector('#qrWeightMode');if(qwm)qwm.style.display=receptionRows.some(r=>(r.qr||r.manual)&&(r.gross===''||r.gross===null||r.gross===undefined))?'flex':'none'}
-function addWeights(){if(!weighSession||weighSession.ended||!weighSession.mode){const m=document.querySelector('#weightMessage');m.textContent='Primero elige una planilla.';m.className='status err';return}if(selectedTare!==41&&selectedTare!==44){const m=document.querySelector('#weightMessage');m.textContent='Elige la tara del pesaje: P-41 o G-44.';m.className='status err';return}const els=[document.querySelector('#weight1'),document.querySelector('#weight2'),document.querySelector('#weight3')],vals=els.map(x=>x.value.trim());if(!vals[0]||!/^\d+$/.test(vals[0])||(vals[1]&&!/^\d+$/.test(vals[1]))||(vals[2]&&!/^\d+$/.test(vals[2]))||(!vals[1]&&vals[2])){const m=document.querySelector('#weightMessage');m.textContent='Revisa los pesos ingresados.';m.className='status err';return}const cum=vals.filter(Boolean).map(Number);for(let i=1;i<cum.length;i++){if(cum[i]<=cum[i-1]){const m=document.querySelector('#weightMessage');m.textContent='Los pesos acumulados deben ir aumentando.';m.className='status err';return}}const gross=cum.map((v,i)=>i===0?v:v-cum[i-1]);if(weighSession.mode==='calibre'){
+function addWeights(){return runPesajeWrite(()=>addWeightsImpl())}
+function addWeightsImpl(){if(!activeStoreMatches())return;if(!weighSession||weighSession.ended||!weighSession.mode){const m=document.querySelector('#weightMessage');m.textContent='Primero elige una planilla.';m.className='status err';return}if(selectedTare!==41&&selectedTare!==44){const m=document.querySelector('#weightMessage');m.textContent='Elige la tara del pesaje: P-41 o G-44.';m.className='status err';return}const els=[document.querySelector('#weight1'),document.querySelector('#weight2'),document.querySelector('#weight3')],vals=els.map(x=>x.value.trim());if(!vals[0]||!/^\d+$/.test(vals[0])||(vals[1]&&!/^\d+$/.test(vals[1]))||(vals[2]&&!/^\d+$/.test(vals[2]))||(!vals[1]&&vals[2])){const m=document.querySelector('#weightMessage');m.textContent='Revisa los pesos ingresados.';m.className='status err';return}const cum=vals.filter(Boolean).map(Number);for(let i=1;i<cum.length;i++){if(cum[i]<=cum[i-1]){const m=document.querySelector('#weightMessage');m.textContent='Los pesos acumulados deben ir aumentando.';m.className='status err';return}}const gross=cum.map((v,i)=>i===0?v:v-cum[i-1]);if(weighSession.mode==='calibre'){
  const inputs=inlineCalibreInputs(),names=inputs.map(x=>x.value.trim()),m=document.querySelector('#weightMessage');
  const paired=names.some(Boolean);
  if(paired&&names.some((name,i)=>Boolean(name)!==Boolean(vals[i]))){m.textContent='Completa el peso y el calibre de cada lectura que ingresaste.';m.className='status err';return}
@@ -73,37 +113,49 @@ function addWeights(){if(!weighSession||weighSession.ended||!weighSession.mode){
  }
  const qmode=(document.querySelector('input[name="qrWeightMode"]:checked')||{}).value||'complete';gross.forEach(g=>{const pending=qmode==='complete'?receptionRows.find(r=>(r.qr||r.manual)&&(r.gross===''||r.gross===null||r.gross===undefined)):null;if(pending){pending.gross=g;pending.net=g-selectedTare;pending.tare=selectedTare}else{receptionRows.push({gross:g,net:g-selectedTare,tare:selectedTare,qr:'',folio:'',manual:false,skipAuto:false})}});saveReception();renderReception();els.forEach(x=>x.value='');els[0].focus();const m=document.querySelector('#weightMessage');m.textContent='Agregados: '+gross.map((g,i)=>g+' kg / neto '+(g-selectedTare)+' kg').join(' · ');m.className='status ok'}
 function restoreScans(){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(saved)){scans=saved;seen=new Set(scans.map(x=>x.folio));const r=scans[scans.length-1];if(r){last.textContent=r.last4;full.textContent=r.folio}}}catch(e){scans=[];seen=new Set();}}
-function saveHistory(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(weighHistory))}catch(e){}}
 function restoreHistory(){try{const saved=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');weighHistory=Array.isArray(saved)?saved:[]}catch(e){weighHistory=[]}renderHistory();}
 function localDay(iso){const d=new Date(iso);return String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear()}
 function downloadExcel(data,name){const m=document.querySelector('#downloadMessage');if(typeof XLSX==='undefined'){if(m){m.style.display='block';m.textContent='No se pudo generar el archivo.';m.className='status err'}alert('No se pudo cargar el generador de Excel. Revisa la conexión e inténtalo nuevamente.');return}if(m){m.style.display='block';m.textContent='Descargando archivo…';m.className='status'}setTimeout(()=>{try{const ws=XLSX.utils.json_to_sheet(data);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Pesaje');XLSX.writeFile(wb,name+'.xlsx');if(m){m.textContent='Archivo descargado';m.className='status ok';setTimeout(()=>{m.style.display='none'},2500)}}catch(e){if(m){m.textContent='No se pudo descargar el archivo.';m.className='status err'}}},50)}function exportRows(items,name){if(!items.length)return;downloadExcel(items.map((r,i)=>({Orden:i+1,BIN:r.last4,Folio_BIN:r.folio})),name)}
-function exportHistory(i){const p=weighHistory[i];if(!p)return;if(p.mode==='calibre'){const items=Array.isArray(p.calibreRows)?p.calibreRows:[];if(!items.length)return;downloadExcel(items.map((r,j)=>({'#':j+1,Calibre:r.calibre,Bruto:r.gross??'',Neto:r.gross==null?'':r.gross-r.tare})),historyNumber(p)+'_'+p.day+'_calibres');return}const items=Array.isArray(p.receptionRows)?p.receptionRows:[];if(!items.length)return;const data=items.map((r,j)=>({'N°':j+1,'Código QR':r.qr||'','Tarja':'','Peso bruto':r.gross,'Peso neto':r.net,'Peso terreno':'','Variedad':''}));downloadExcel(data,historyNumber(p)+'_'+p.day)}
-function deleteHistory(i){const p=weighHistory[i];if(!p)return;if(historyIsActive(p)){showWeighMessage('Detén el pesaje antes de eliminarlo.',true);return;}if(!confirm('¿Eliminar '+p.name+'?'))return;weighHistory.splice(i,1);saveHistory();renderHistory();statusEl.textContent='Pesaje eliminado';statusEl.className='status';}
+function exportHistory(i){let item;try{item=latestHistoryItem(i)}catch(e){showWeighMessage('No se pudo leer el historial. Intenta nuevamente.',true);return}if(!item)return;const p=item.record;if(p.mode==='calibre'){const items=Array.isArray(p.calibreRows)?p.calibreRows:[];if(!items.length)return;downloadExcel(items.map((r,j)=>({'#':j+1,Calibre:r.calibre,Bruto:r.gross??'',Neto:r.gross==null?'':r.gross-r.tare})),historyNumber(p)+'_'+p.day+'_calibres');return}const items=Array.isArray(p.receptionRows)?p.receptionRows:[];if(!items.length)return;const data=items.map((r,j)=>({'N°':j+1,'Código QR':r.qr||'','Tarja':'','Peso bruto':r.gross,'Peso neto':r.net,'Peso terreno':'','Variedad':''}));downloadExcel(data,historyNumber(p)+'_'+p.day)}
+function deleteHistory(i){return runPesajeWrite(()=>deleteHistoryImpl(i))}
+function deleteHistoryImpl(i){
+ const item=latestHistoryItem(i);if(!item)return;
+ const {history,index,record:p,shown}=item;
+ if(historyIsActive(p)||storedActiveWeighing()){showWeighMessage('Detén el pesaje activo antes de eliminar uno del historial.',true);return;}
+ if(JSON.stringify(p)!==JSON.stringify(shown)){weighHistory=history;renderHistory();showWeighMessage('El pesaje cambió en otra pestaña. Revísalo antes de eliminarlo.',true);return}
+ if(!confirm('¿Eliminar '+p.name+'?'))return;
+ const next=history.filter((_,j)=>j!==index);localStorage.setItem(HISTORY_KEY,JSON.stringify(next));weighHistory=next;renderHistory();statusEl.textContent='Pesaje eliminado';statusEl.className='status';
+}
 function activeWeighing(){return Boolean(weighSession&&!weighSession.ended&&weighSession.started)}
-function storedActiveWeighing(){try{const p=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');return Boolean(p&&p.started&&!p.ended)}catch{return false}}
+function storedActiveWeighing(){try{const p=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');return Boolean(p&&p.started&&!p.ended)}catch{return true}}
 function historyIsActive(p){return activeWeighing()&&!!p.id&&weighSession.id===p.id}
 function historyNumber(p){const value=Number(p.number);if(Number.isInteger(value)&&value>0)return value;const match=String(p.name||'').match(/Pesaje (\d+)$/);return match?Number(match[1]):weighHistory.filter(x=>x.day===p.day).indexOf(p)+1}
 function historyId(){return typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():'pesaje-'+Date.now()+'-'+Math.random().toString(36).slice(2)}
 function showWeighMessage(text,error=false){const m=document.querySelector('#weightMessage'),h=document.querySelector('#historyMessage');m.textContent=text;m.className='status '+(error?'err':'ok');h.textContent=text;h.className='status '+(error?'err':'ok')}
 function resetWeightInputs(){[1,2,3].forEach(i=>document.querySelector('#weight'+i).value='');inlineCalibreInputs().forEach(x=>x.value='');document.querySelector('#calibreName').value=''}
-function resumeWeighing(i){
+function resumeWeighing(i){return runPesajeWrite(()=>resumeWeighingImpl(i))}
+function resumeWeighingImpl(i){
  if(activeWeighing()||storedActiveWeighing()){showWeighMessage('Detén el pesaje activo antes de continuar otro.',true);return}
- const p=weighHistory[i];if(!p||!['qr','calibre'].includes(p.mode)){showWeighMessage('No se pudo abrir este pesaje.',true);return}
- const saved={...p,id:p.id||historyId(),number:historyNumber(p)};
- const nextHistory=weighHistory.map((row,j)=>j===i?saved:row);
+ const item=latestHistoryItem(i);if(!item)return;
+ const {record:p,history,index}=item;
+ if(!['qr','calibre'].includes(p.mode)){showWeighMessage('No se pudo abrir este pesaje.',true);return}
+ weighHistory=history;
+ const saved={...p,id:historyStorageKey(p),number:historyNumber(p)};
+ const nextHistory=history.map((row,j)=>j===index?saved:row);
+ rememberActiveStore();
  const nextRows=(p.mode==='qr'&&Array.isArray(p.receptionRows)?p.receptionRows:[]).map(r=>({...r}));
  const nextCalibres=(p.mode==='calibre'&&Array.isArray(p.calibreRows)?p.calibreRows:[]).map(r=>({...r}));
  const lastTare=[...(p.mode==='calibre'?nextCalibres:nextRows)].reverse().find(r=>r.tare===41||r.tare===44)?.tare;
  const tare=[41,44].includes(p.selectedTare)?p.selectedTare:(lastTare??null);
  const nextScans=nextRows.filter(r=>r.qr).map(r=>({folio:r.folio||r.qr,last4:r.qr,manual:!!r.manual}));
- const nextSession={id:saved.id,name:saved.name,day:saved.day,number:saved.number,started:saved.started||new Date().toISOString(),ended:null,mode:saved.mode};
+ const nextSession={id:saved.id,editToken:historyId(),name:saved.name,day:saved.day,number:saved.number,started:saved.started||new Date().toISOString(),ended:null,mode:saved.mode};
  // Keep the saved snapshot intact; commit the active session only after its rows have been written.
  try{
   localStorage.setItem(HISTORY_KEY,JSON.stringify(nextHistory));
-  localStorage.setItem(RECEPTION_KEY,JSON.stringify({rows:nextRows,tare}));
-  localStorage.setItem(CALIBRE_KEY,JSON.stringify(nextCalibres));
-  localStorage.setItem(STORAGE_KEY,JSON.stringify(nextScans));
-  localStorage.setItem(SESSION_KEY,JSON.stringify(nextSession));
+  writeActiveStore(RECEPTION_KEY,JSON.stringify({rows:nextRows,tare}));
+  writeActiveStore(CALIBRE_KEY,JSON.stringify(nextCalibres));
+  writeActiveStore(STORAGE_KEY,JSON.stringify(nextScans));
+  writeActiveStore(SESSION_KEY,JSON.stringify(nextSession));
  }catch(e){showWeighMessage('No se pudo reabrir: revisa el almacenamiento. El pesaje guardado sigue en el historial.',true);return}
  weighHistory=nextHistory;weighSession=nextSession;receptionRows=nextRows;calibreRows=nextCalibres;selectedTare=tare;scans=nextScans;seen=new Set(scans.filter(x=>x.folio&&x.folio!=='NN').map(x=>x.folio));
  lastRaw='';lastAt=0;editTarget=null;qrEditMode=false;
@@ -133,16 +185,22 @@ function renderHistory(){
    return '<details style="border-top:1px solid #e7eaec;padding:10px 0"><summary style="cursor:pointer;font-weight:700">'+historyText(p.name)+' · '+items.length+' BINS · '+(calibre?'Calibres':'QR')+(current?' · En curso':'')+'</summary><div style="padding:10px 0 0">'+historyTable(p)+'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"><button class="primary" onclick="resumeWeighing('+i+')"'+locked+' style="padding:9px 12px;font-size:14px">'+(current?'Pesaje en curso':'Continuar pesaje')+'</button><button onclick="exportHistory('+i+')"'+(current?' disabled':'')+' style="padding:9px 12px;font-size:14px">Exportar Excel</button><button onclick="deleteHistory('+i+')"'+(current?' disabled':'')+' class="danger" style="padding:9px 12px;font-size:14px">Eliminar</button></div></div></details>';
  }).join('');
 }
-function saveSession(){try{localStorage.setItem(SESSION_KEY,JSON.stringify(weighSession))}catch(e){}}
+function saveSession(){try{writeActiveStore(SESSION_KEY,JSON.stringify(weighSession))}catch(e){}}
 function renderSession(){const el=document.querySelector('#weighStatus');if(!el)return;const mode=weighSession&&!weighSession.ended?weighSession.mode:null;receptionMode=mode||'qr';document.querySelector('#choosePlan').style.display=weighSession&&!weighSession.ended&&!weighSession.mode?'block':'none';document.querySelector('#qrControls').style.display=mode==='qr'?'grid':'none';document.querySelector('#calibreControls').style.display=mode==='calibre'?'block':'none';document.querySelector('#qrResultTable').style.display=mode==='qr'?'table':'none';document.querySelector('#receptionQrTable').style.display=mode==='qr'?'table':'none';renderInlineCalibres(mode);document.querySelector('#weightEmpty').style.display=mode==='qr'&&!receptionRows.length?'block':'none';document.querySelector('#calibreResultTable').style.display=mode==='calibre'?'block':'none';document.querySelector('#weightEntrySection').style.display=mode?'block':'none';if(mode!=='calibre')document.querySelector('#calibrePanel').style.display='none';document.querySelector('#weighStart').disabled=!!(weighSession&&!weighSession.ended);document.querySelector('#weighStop').disabled=!mode;document.querySelector('#weightCount').textContent=mode==='calibre'?calibreRows.length:receptionRows.length;if(mode==='calibre')calibreRender();if(weighSession&&weighSession.started&&!weighSession.ended){el.textContent=weighSession.name?'Continuando '+weighSession.name:'Pesaje activo';el.className='ok';}else{el.textContent='Sin pesaje activo';el.className='muted';}}
 function restoreSession(){try{weighSession=JSON.parse(localStorage.getItem(SESSION_KEY)||'null')}catch(e){weighSession=null}renderSession();}
-function startWeighing(){if(activeWeighing()||storedActiveWeighing()){showWeighMessage('El pesaje ya está activo. Si lo abriste en otra pestaña, vuelve a esa pestaña.',true);return}selectedTare=null;saveReception();renderReception();weighSession={id:historyId(),started:new Date().toISOString(),ended:null,mode:null};saveSession();renderSession();renderHistory();document.querySelector('#historyMessage').textContent='';document.querySelector('#choosePlan').style.display='block';statusEl.textContent='Pesaje iniciado: lista nueva';statusEl.className='status ok';}
-function stopWeighing(){
+function startWeighing(){return runPesajeWrite(()=>startWeighingImpl())}
+function startWeighingImpl(){if(activeWeighing()||storedActiveWeighing()){showWeighMessage('El pesaje ya está activo. Si lo abriste en otra pestaña, vuelve a esa pestaña.',true);return}weighHistory=readLatestHistory();rememberActiveStore();selectedTare=null;saveReception();renderReception();weighSession={id:historyId(),started:new Date().toISOString(),ended:null,mode:null};saveSession();renderSession();renderHistory();document.querySelector('#historyMessage').textContent='';document.querySelector('#choosePlan').style.display='block';statusEl.textContent='Pesaje iniciado: lista nueva';statusEl.className='status ok';}
+function stopWeighing(){return runPesajeWrite(()=>stopWeighingImpl())}
+function stopWeighingImpl(){
  if(!activeWeighing()||!weighSession.mode){showWeighMessage('No hay un pesaje activo.',true);return}
+ if(!activeStoreMatches())return;
  if([1,2,3].some(i=>document.querySelector('#weight'+i).value.trim())||(weighSession.mode==='calibre'&&(inlineCalibreInputs().some(x=>x.value.trim())||document.querySelector('#calibreName').value.trim()))){showWeighMessage('Tienes datos sin ingresar. Agrégalos o vacía esas casillas antes de detener el pesaje.',true);return}
  const ended=new Date().toISOString();
  const id=weighSession.id||'pesaje-'+weighSession.started;
- const oldIndex=weighHistory.findIndex(p=>p.id===id),prior=oldIndex>=0?weighHistory[oldIndex]:null;
+ const latest=readLatestHistory(),oldIndex=latest.findIndex(p=>historyStorageKey(p)===id),prior=oldIndex>=0?latest[oldIndex]:null;
+ const expected=weighHistory.find(p=>historyStorageKey(p)===id)||null;
+ if(JSON.stringify(expected)!==JSON.stringify(prior)){concurrentWeighMessage();return}
+ weighHistory=latest;
  const day=prior?.day||localDay(ended);
  const number=prior?historyNumber(prior):Math.max(0,...weighHistory.filter(p=>p.day===day).map(historyNumber))+1;
  const name=prior?.name||day+' — Pesaje '+number;
@@ -151,7 +209,8 @@ function stopWeighing(){
  const nextSession={...weighSession,id,name,day,number,ended};
  try{
   localStorage.setItem(HISTORY_KEY,JSON.stringify(nextHistory));
-  localStorage.setItem(SESSION_KEY,JSON.stringify(nextSession));
+  weighHistory=nextHistory;
+  writeActiveStore(SESSION_KEY,JSON.stringify(nextSession));
  }catch(e){showWeighMessage('No se pudo guardar el pesaje. Los datos siguen activos; exporta una copia e inténtalo de nuevo.',true);return}
  weighHistory=nextHistory;weighSession=nextSession;renderSession();
  scans=[];seen.clear();last.textContent='----';full.textContent='';saveScans();receptionRows=[];saveReception();renderReception();calibreRows=[];calibreSave();render();renderHistory();
@@ -159,15 +218,20 @@ function stopWeighing(){
 }
 function beep(){try{audioCtx ||= new (window.AudioContext||window.webkitAudioContext)(); const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=1150;g.gain.setValueAtTime(.12,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.10);o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.10);if(navigator.vibrate)navigator.vibrate(45)}catch(e){}}
 function decodeLeider(raw){try{const u=new URL(raw);const data=u.searchParams.get('data');if(!data)return null;let b64=data.replace(/-/g,'+').replace(/_/g,'/');while(b64.length%4)b64+='=';const decoded=atob(b64);const parts=decoded.split('#');const folio=parts.find(x=>/^B\d+$/i.test(x));if(!folio)return null;const digits=folio.replace(/\D/g,'');return {folio:folio.toUpperCase(), last4:digits.slice(-5).replace(/^0(?=\d{4}$)/,''), decoded};}catch(e){return null}}
-function add(raw){const now=Date.now();if(raw===lastRaw&&now-lastAt<1800)return;lastRaw=raw;lastAt=now;const r=decodeLeider(raw);if(!r){statusEl.textContent='QR leído, pero no corresponde a un BINS LEIDER';statusEl.className='status err';return}if(seen.has(r.folio)){statusEl.textContent='Duplicado omitido: '+r.last4;statusEl.className='status';beep();return}const assigned=assignQr(r);last.textContent=r.last4;full.textContent=r.folio;if(!assigned.extra){statusEl.textContent='Asignado '+r.last4+' al siguiente peso pendiente';statusEl.className='status ok'}beep();saveScans();}
-function addNN(){const r={folio:'NN',last4:'NN',manual:true};const assigned=assignQr(r);last.textContent='NN';full.textContent='Sin código';if(!assigned.extra){statusEl.textContent='NN asignado al siguiente peso pendiente';statusEl.className='status ok'}beep();saveScans();}
-function addManual(){const input=document.querySelector('#manualBin'),value=input.value.trim().replace(/^0(?=\d{4}$)/,'');if(!/^\d{4,5}$/.test(value)){statusEl.textContent='Ingresa 4 o 5 dígitos';statusEl.className='status err';return}const folio='MANUAL-'+value;if(seen.has(folio)){statusEl.textContent='Duplicado omitido: '+value;statusEl.className='status';beep();return}const r={folio,last4:value,manual:true};const assigned=assignQr(r);last.textContent=value;full.textContent='Ingreso manual';input.value='';if(!assigned.extra){statusEl.textContent='Asignado manual '+value+' al siguiente peso pendiente';statusEl.className='status ok'}beep();saveScans();}
-function editQr(i){const r=receptionRows[i];if(!r)return;editTarget=i;r.skipAuto=false;saveReception();statusEl.textContent='Fila '+(i+1)+' seleccionada. Captura ahora el QR para esta casilla.';statusEl.className='status ok';qrEditMode=false;render();start()}
-function deleteQr(i){const r=receptionRows[i];if(!r)return;if(!confirm('¿Eliminar solamente el QR de la fila '+(i+1)+'?'))return;r.qr='';r.folio='';r.manual=false;r.skipAuto=true;if(editTarget===i)editTarget=null;saveReception();syncScansFromReception();saveScans();renderReception();render();statusEl.textContent='QR eliminado. La casilla queda en blanco y no se rellenará automáticamente.';statusEl.className='status ok'}
+function add(raw){return runPesajeWrite(()=>addImpl(raw))}
+function addImpl(raw){if(!activeWeighing()||!activeStoreMatches())return;const now=Date.now();if(raw===lastRaw&&now-lastAt<1800)return;lastRaw=raw;lastAt=now;const r=decodeLeider(raw);if(!r){statusEl.textContent='QR leído, pero no corresponde a un BINS LEIDER';statusEl.className='status err';return}if(seen.has(r.folio)){statusEl.textContent='Duplicado omitido: '+r.last4;statusEl.className='status';beep();return}const assigned=assignQr(r);last.textContent=r.last4;full.textContent=r.folio;if(!assigned.extra){statusEl.textContent='Asignado '+r.last4+' al siguiente peso pendiente';statusEl.className='status ok'}beep();saveScans();}
+function addNN(){return runPesajeWrite(()=>addNNImpl())}
+function addNNImpl(){if(!activeWeighing()||!activeStoreMatches())return;const r={folio:'NN',last4:'NN',manual:true};const assigned=assignQr(r);last.textContent='NN';full.textContent='Sin código';if(!assigned.extra){statusEl.textContent='NN asignado al siguiente peso pendiente';statusEl.className='status ok'}beep();saveScans();}
+function addManual(){return runPesajeWrite(()=>addManualImpl())}
+function addManualImpl(){if(!activeWeighing()||!activeStoreMatches())return;const input=document.querySelector('#manualBin'),value=input.value.trim().replace(/^0(?=\d{4}$)/,'');if(!/^\d{4,5}$/.test(value)){statusEl.textContent='Ingresa 4 o 5 dígitos';statusEl.className='status err';return}const folio='MANUAL-'+value;if(seen.has(folio)){statusEl.textContent='Duplicado omitido: '+value;statusEl.className='status';beep();return}const r={folio,last4:value,manual:true};const assigned=assignQr(r);last.textContent=value;full.textContent='Ingreso manual';input.value='';if(!assigned.extra){statusEl.textContent='Asignado manual '+value+' al siguiente peso pendiente';statusEl.className='status ok'}beep();saveScans();}
+function editQr(i){return runPesajeWrite(()=>editQrImpl(i))}
+function editQrImpl(i){if(!activeWeighing()||!activeStoreMatches())return;const r=receptionRows[i];if(!r)return;editTarget=i;r.skipAuto=false;saveReception();statusEl.textContent='Fila '+(i+1)+' seleccionada. Captura ahora el QR para esta casilla.';statusEl.className='status ok';qrEditMode=false;render();start()}
+function deleteQr(i){return runPesajeWrite(()=>deleteQrImpl(i))}
+function deleteQrImpl(i){if(!activeWeighing()||!activeStoreMatches())return;const r=receptionRows[i];if(!r)return;if(!confirm('¿Eliminar solamente el QR de la fila '+(i+1)+'?'))return;r.qr='';r.folio='';r.manual=false;r.skipAuto=true;if(editTarget===i)editTarget=null;saveReception();syncScansFromReception();saveScans();renderReception();render();statusEl.textContent='QR eliminado. La casilla queda en blanco y no se rellenará automáticamente.';statusEl.className='status ok'}
 function render(){rows.innerHTML=receptionRows.map((r,i)=>`<tr><td>${i+1}</td><td style="${editTarget===i?'background:#fff3cd;outline:2px solid #f0ad4e;outline-offset:-2px;border-radius:8px':''}"><b>${r.qr||'—'}</b>${qrEditMode?'<br><span style="display:inline-flex;gap:5px;margin-top:5px"><button onclick="editQr('+i+')" style="padding:6px 9px;font-size:12px">Editar</button><button onclick="deleteQr('+i+')" class="danger" style="padding:6px 9px;font-size:12px">Eliminar</button></span>':''}</td><td>${r.gross}</td><td>${r.net}</td></tr>`).join('');empty.style.display=receptionRows.length?'none':'block';count.textContent=receptionRows.filter(r=>r.qr).length;document.querySelector('#clear').textContent=qrEditMode?'Terminar edición':'Editar';}
 async function start(){try{audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')await audioCtx.resume()}catch(e){}if(!('BarcodeDetector'in window)){statusEl.textContent='Este navegador no tiene lector QR compatible. Prueba Chrome/Android.';statusEl.className='status err';return}try{detector=new BarcodeDetector({formats:['qr_code']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});video.srcObject=stream;await video.play();running=true;document.querySelector('#torch').disabled=false;try{const track=stream.getVideoTracks()[0],caps=track&&track.getCapabilities?track.getCapabilities():null;if(caps&&caps.zoom&&Number.isFinite(caps.zoom.min)&&Number.isFinite(caps.zoom.max)){const z=document.querySelector('#zoom'),zv=document.querySelector('#zoomValue'),zb=document.querySelector('#zoomBox'),settings=track.getSettings?track.getSettings():{};z.min=caps.zoom.min;z.max=caps.zoom.max;z.step=caps.zoom.step||0.1;z.value=Number.isFinite(settings.zoom)?settings.zoom:caps.zoom.min;zv.textContent=Number(z.value).toFixed(1)+'×';z.oninput=()=>{const n=Number(z.value);zv.textContent=n.toFixed(1)+'×';track.applyConstraints({advanced:[{zoom:n}]}).catch(()=>{})};zb.style.display='flex'}}catch(e){}statusEl.textContent='Apunta al QR';statusEl.className='status ok';scanLoop();}catch(e){statusEl.textContent='No se pudo abrir la cámara. Revisa el permiso de cámara.';statusEl.className='status err';}}
 async function toggleTorch(){if(!stream)return;const track=stream.getVideoTracks()[0];if(!track)return;try{torchOn=!torchOn;await track.applyConstraints({advanced:[{torch:torchOn}]});document.querySelector('#torch').textContent=torchOn?'Apagar linterna':'Linterna';statusEl.textContent=torchOn?'Linterna encendida':'Linterna apagada';statusEl.className='status ok';}catch(e){torchOn=false;document.querySelector('#torch').textContent='Linterna';statusEl.textContent='Este navegador no permitió controlar la linterna';statusEl.className='status err';}}
-async function scanLoop(){if(!running)return;try{const codes=await detector.detect(video);for(const c of codes) if(c.rawValue)add(c.rawValue);}catch(e){}requestAnimationFrame(scanLoop)}
+async function scanLoop(){if(!running)return;try{const codes=await detector.detect(video);for(const c of codes) if(c.rawValue)await add(c.rawValue);}catch(e){}requestAnimationFrame(scanLoop)}
 function stop(){running=false;torchOn=false;document.querySelector('#torch').textContent='Linterna';document.querySelector('#torch').disabled=true;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;document.querySelector('#zoomBox').style.display='none';statusEl.textContent='Cámara detenida';statusEl.className='status';}
 document.querySelector('#captureQr').onclick=showQr;document.querySelector('#backReception').onclick=showReception;document.querySelector('#exportReception').onclick=exportReception;document.querySelector('#tara41').onchange=()=>setTare(41);document.querySelector('#tara44').onchange=()=>setTare(44);document.querySelector('#sendWeights').onclick=addWeights;for(let i=1;i<=3;i++){
  document.querySelector('#weight'+i).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(weighSession?.mode==='calibre')document.querySelector('#weightCalibre'+i).focus();else if(i<3)document.querySelector('#weight'+(i+1)).focus();else addWeights()}};
@@ -212,7 +276,7 @@ function renderInlineCalibres(mode){
 const CALIBRE_KEY='lector-bin-leider-calibres-v1';
 let calibreRows=[];
 function calibreLoad(){try{const x=JSON.parse(localStorage.getItem(CALIBRE_KEY)||'[]');calibreRows=Array.isArray(x)?x:[]}catch{calibreRows=[]}calibreRender()}
-function calibreSave(){localStorage.setItem(CALIBRE_KEY,JSON.stringify(calibreRows));calibreRender()}
+function calibreSave(){writeActiveStore(CALIBRE_KEY,JSON.stringify(calibreRows));calibreRender()}
 function calibreRender(){
  const body=document.querySelector('#calibreRows'),main=document.querySelector('#calibreMainRows');if(!body)return;body.replaceChildren();if(main)main.replaceChildren();document.querySelector('#calibreEmpty').style.display=calibreRows.length?'none':'block';document.querySelector('#weightCount').textContent=weighSession?.mode==='calibre'?calibreRows.length:receptionRows.length;
  for(const [i,r] of calibreRows.entries()){
@@ -222,7 +286,9 @@ function calibreRender(){
   }
  }
 }
-function calibreAdd(){
+function calibreAdd(){return runPesajeWrite(()=>calibreAddImpl())}
+function calibreAddImpl(){
+ if(!activeStoreMatches())return;
  if(!weighSession||weighSession.ended||weighSession.mode!=='calibre'){document.querySelector('#calibreMsg').textContent='Primero inicia un pesaje por calibre.';return}
  if(selectedTare!==41&&selectedTare!==44){document.querySelector('#calibreMsg').textContent='Elige la tara del pesaje: P-41 o G-44.';return}const input=document.querySelector('#calibreName'),value=input.value.trim();
  if(!value){document.querySelector('#calibreMsg').textContent='Ingresa un calibre.';return}
@@ -239,9 +305,11 @@ document.querySelector('#saveCalibre').onclick=calibreAdd;
 document.querySelector('#calibreName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();calibreAdd()}};
 
 document.querySelector('#exportCalibres').onclick=()=>downloadExcel(calibreRows.map((r,i)=>({'#':i+1,'Calibre':r.calibre,'Bruto':r.gross??'','Neto':r.gross==null?'':r.gross-r.tare})), 'calibres_'+new Date().toISOString().slice(0,10));
+try{rememberActiveStore()}catch(e){concurrentWeighMessage()}
 calibreLoad();
-function selectPlan(mode){if(!weighSession||weighSession.ended||weighSession.mode)return;weighSession.mode=mode;inlineCalibreInputs().forEach(x=>x.value='');[1,2,3].forEach(i=>document.querySelector('#weight'+i).value='');selectedTare=null;document.querySelector('#tara41').checked=false;document.querySelector('#tara44').checked=false;scans=[];seen.clear();last.textContent='----';full.textContent='';saveScans();render();receptionRows=[];saveReception();renderReception();calibreRows=[];calibreSave();saveSession();renderSession();statusEl.textContent='Pesaje '+(mode==='qr'?'QR':'por calibre')+' iniciado';}
+function selectPlan(mode){return runPesajeWrite(()=>selectPlanImpl(mode))}
+function selectPlanImpl(mode){if(!activeStoreMatches())return;if(!weighSession||weighSession.ended||weighSession.mode)return;weighSession.mode=mode;inlineCalibreInputs().forEach(x=>x.value='');[1,2,3].forEach(i=>document.querySelector('#weight'+i).value='');selectedTare=null;document.querySelector('#tara41').checked=false;document.querySelector('#tara44').checked=false;scans=[];seen.clear();last.textContent='----';full.textContent='';saveScans();render();receptionRows=[];saveReception();renderReception();calibreRows=[];calibreSave();saveSession();renderSession();statusEl.textContent='Pesaje '+(mode==='qr'?'QR':'por calibre')+' iniciado';}
 document.querySelector('#chooseQr').onclick=()=>selectPlan('qr');
 document.querySelector('#chooseCalibre').onclick=()=>selectPlan('calibre');
-restoreScans();restoreSession();restoreHistory();restoreReception();renderSession();render();
+restoreScans();restoreSession();restoreHistory();restoreReception();renderSession();render();activeStoreMatches();
 </script></body></html>

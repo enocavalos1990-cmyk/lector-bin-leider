@@ -6,7 +6,7 @@
 <title>Lector BINS LEIDER</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17202a;background:#f4f6f7}*{box-sizing:border-box}body{margin:0}.app{max-width:720px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 2px 12px #0001}h1{font-size:24px;margin:0 0 6px}.muted{color:#65717c;font-size:14px}.scanner{position:relative;overflow:hidden;border-radius:16px;background:#111;aspect-ratio:4/3;margin-top:12px}video{width:100%;height:100%;object-fit:cover}.frame{position:absolute;inset:18%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px #0005;pointer-events:none}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}button{border:0;border-radius:13px;padding:14px;font-size:16px;font-weight:700;background:#e8edf1;color:#17202a}button.primary{background:#17202a;color:white}button.danger{color:#a00}.last{text-align:center;padding:12px}.last small{display:block;color:#65717c}.last strong{display:block;font-size:52px;letter-spacing:3px;margin-top:2px}.status{text-align:center;font-weight:650;margin-top:8px}.list{width:100%;border-collapse:collapse}.list th,.list td{padding:10px;border-bottom:1px solid #e7eaec;text-align:left}.list th:first-child,.list td:first-child{width:55px;text-align:center}.empty{text-align:center;color:#7b8790;padding:24px}.count{font-weight:700}.ok{color:#087f23}.err{color:#b42318}
-.weight-line{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center}.weight-line.with-calibre{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.weight-line input{min-width:0;width:100%;border:1px solid #ccd3d8;border-radius:12px;padding:14px;font-size:20px}.calibre-entry[hidden]{display:none!important}@media(max-width:380px){.weight-line input{padding:12px 8px;font-size:16px}} 
+.weight-line{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center}.weight-line.with-calibre{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.weight-line input{min-width:0;width:100%;border:1px solid #ccd3d8;border-radius:12px;padding:14px;font-size:20px}.calibre-entry[hidden],.calibre-keyboard[hidden]{display:none!important}.calibre-keyboard{padding:8px 11px;font-size:14px;white-space:nowrap;min-height:40px}@media(max-width:380px){.weight-line input{padding:12px 8px;font-size:16px}} 
 </style>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script></head>
 <body><main class="app">
@@ -21,19 +21,19 @@
 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><b>Tara BINS</b><label style="display:flex;align-items:center;gap:5px"><input type="radio" name="taraBins" id="tara41" value="41"> <span>P-41</span></label><label style="display:flex;align-items:center;gap:5px"><input type="radio" name="taraBins" id="tara44" value="44"> <span>G-44</span></label></div>
 <div id="qrWeightMode" style="display:none;align-items:center;gap:14px;flex-wrap:wrap;margin-top:9px"><b>QR sin peso</b><label style="display:flex;align-items:center;gap:5px"><input type="radio" name="qrWeightMode" value="complete" checked> <span>Completar</span></label><label style="display:flex;align-items:center;gap:5px"><input type="radio" name="qrWeightMode" value="separate"> <span>Aparte</span></label></div>
 </div>
-<div id="weightEntrySection" style="margin-top:16px"><b>Ingresar pesos acumulados</b><div id="weightHint" class="muted">Puedes ingresar 1, 2 o 3 lecturas.</div>
+<div id="weightEntrySection" style="margin-top:16px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>Ingresar pesos acumulados</b><button id="calibreKeyboard" class="calibre-keyboard" type="button" aria-label="Cambiar teclado de calibre a letras" hidden>ABC Letras</button></div><div id="weightHint" class="muted">Puedes ingresar 1, 2 o 3 lecturas.</div>
 <div style="display:grid;gap:9px;margin-top:10px">
-<div class="weight-line" id="weightLine1"><input id="weight1" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" placeholder="1.er peso"><input id="weightCalibre1" class="calibre-entry" type="text" autocomplete="off" enterkeyhint="next" placeholder="Calibre" aria-label="Calibre del BIN 1" hidden></div>
-<div class="weight-line" id="weightLine2"><input id="weight2" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" placeholder="2.º acumulado"><input id="weightCalibre2" class="calibre-entry" type="text" autocomplete="off" enterkeyhint="next" placeholder="Calibre" aria-label="Calibre del BIN 2" hidden></div>
-<div class="weight-line" id="weightLine3"><input id="weight3" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="3.er acumulado"><input id="weightCalibre3" class="calibre-entry" type="text" autocomplete="off" enterkeyhint="done" placeholder="Calibre" aria-label="Calibre del BIN 3" hidden></div>
+<div class="weight-line" id="weightLine1"><input id="weight1" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" placeholder="1.er peso"><input id="weightCalibre1" class="calibre-entry" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="next" placeholder="Calibre" aria-label="Calibre del BIN 1" hidden></div>
+<div class="weight-line" id="weightLine2"><input id="weight2" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" placeholder="2.º acumulado"><input id="weightCalibre2" class="calibre-entry" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="next" placeholder="Calibre" aria-label="Calibre del BIN 2" hidden></div>
+<div class="weight-line" id="weightLine3"><input id="weight3" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="3.er acumulado"><input id="weightCalibre3" class="calibre-entry" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="Calibre" aria-label="Calibre del BIN 3" hidden></div>
 </div><button id="sendWeights" class="primary" style="width:100%;margin-top:10px">Ingresar pesos</button>
 <div id="weightMessage" class="status muted">Inicia un pesaje para ingresar pesos.</div><div id="downloadMessage" class="status muted" style="display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9999;background:#17202a;color:white;padding:12px 18px;border-radius:14px;box-shadow:0 4px 18px #0004;max-width:calc(100vw - 32px);white-space:nowrap"></div></div>
 <div id="qrControls" class="buttons"><button id="exportReception" class="primary">Exportar Excel</button><button id="captureQr">Capturar QR</button></div><div id="calibreControls" style="margin-top:12px"><div class="buttons"><button id="openCalibres" type="button">Calibres por separado</button><button id="exportCalibres" type="button">Exportar calibres Excel</button></div></div>
 <div id="calibrePanel" class="card" style="display:none;margin-top:12px;border:1px solid #d3dce4;box-shadow:none">
-<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>Calibres manuales</b><button id="closeCalibres" type="button" style="padding:8px">Cerrar</button></div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>Calibres manuales</b><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button id="calibreKeyboardManual" class="calibre-keyboard" type="button" aria-label="Cambiar teclado de calibre a letras">ABC Letras</button><button id="closeCalibres" type="button" style="padding:8px">Cerrar</button></div></div>
 <p class="muted">Opcional: completa los calibres que quedaron pendientes o ingrésalos antes de pesar. Para la entrada directa, usa las casillas de calibre junto a cada peso de arriba.</p>
 
-<div style="display:flex;gap:8px;margin-top:12px"><input id="calibreName" placeholder="Calibre (ej.: 70, A, 70)" autocomplete="off" style="flex:1;min-width:0;padding:12px;font-size:20px"><button type="button" id="saveCalibre">Agregar calibre</button></div>
+<div style="display:flex;gap:8px;margin-top:12px"><input id="calibreName" type="text" inputmode="numeric" placeholder="Calibre (ej.: 70, A, 70)" autocomplete="off" style="flex:1;min-width:0;padding:12px;font-size:20px"><button type="button" id="saveCalibre">Agregar calibre</button></div>
 <p class="muted">Ingresa todos los pesos acumulados arriba y todos los calibres aquí, en cualquier orden. Se asignan por número de fila, aunque se repitan.</p>
 <div id="calibreMsg" class="status muted" aria-live="polite"></div>
 <table class="list"><thead><tr><th>#</th><th>Calibre</th><th>Bruto</th><th>Neto</th></tr></thead><tbody id="calibreRows"></tbody></table>
@@ -179,8 +179,30 @@ document.querySelector('#csv').onclick=()=>exportRows(scans,`bins_leider_${new D
 document.querySelector('#test').onclick=()=>{const raw=prompt('Pega aquí un enlace LEIDER para probar:');if(raw)add(raw.trim())};
 
 function inlineCalibreInputs(){return [1,2,3].map(i=>document.querySelector('#weightCalibre'+i))}
+let calibreKeyboardMode='numeric',lastInlineCalibre=null;
+function setCalibreKeyboardMode(mode){
+ calibreKeyboardMode=mode;
+ [...inlineCalibreInputs(),document.querySelector('#calibreName')].forEach(el=>el.setAttribute('inputmode',mode));
+ ['#calibreKeyboard','#calibreKeyboardManual'].forEach(id=>{
+  const btn=document.querySelector(id),numeric=mode==='numeric';
+  btn.textContent=numeric?'ABC Letras':'123 Números';
+  btn.setAttribute('aria-label',numeric?'Cambiar teclado de calibre a letras':'Cambiar teclado de calibre a números');
+ });
+}
+function switchCalibreKeyboard(manual){
+ const target=manual?document.querySelector('#calibreName'):(lastInlineCalibre||inlineCalibreInputs()[0]);
+ const start=target.selectionStart,end=target.selectionEnd;
+ setCalibreKeyboardMode(calibreKeyboardMode==='numeric'?'text':'numeric');
+ // Reopen the native keyboard with the selected input mode, without changing the value.
+ target.blur();target.focus();if(start!=null&&end!=null)target.setSelectionRange(start,end);
+}
+inlineCalibreInputs().forEach(el=>el.onfocus=()=>{lastInlineCalibre=el});
+document.querySelector('#calibreKeyboard').onclick=()=>switchCalibreKeyboard(false);
+document.querySelector('#calibreKeyboardManual').onclick=()=>switchCalibreKeyboard(true);
+setCalibreKeyboardMode('numeric');
 function renderInlineCalibres(mode){
  const paired=mode==='calibre';
+ document.querySelector('#calibreKeyboard').hidden=!paired;
  inlineCalibreInputs().forEach((el,i)=>{el.hidden=!paired;document.querySelector('#weightLine'+(i+1)).classList.toggle('with-calibre',paired)});
  document.querySelector('#weightHint').textContent=paired?'Ingresa 1, 2 o 3 pesos acumulados y escribe el calibre junto a cada lectura.':'Puedes ingresar 1, 2 o 3 lecturas.';
  document.querySelector('#sendWeights').textContent=paired?'Ingresar pesos y calibres':'Ingresar pesos';

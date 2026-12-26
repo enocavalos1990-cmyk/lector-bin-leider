@@ -89,7 +89,7 @@ function runPesajeWrite(task){
 }
 function showQr(){if(weighSession?.mode!=='qr')return;receptionMode='qr';document.querySelector('#calibrePanel').style.display='none';if(!weighSession||weighSession.ended){const m=document.querySelector('#weightMessage');m.textContent='Primero inicia el pesaje.';m.className='status err';return}syncScansFromReception();render();document.querySelector('#receptionView').style.display='none';document.querySelector('#qrView').style.display='block'}
 function showReception(){stop();document.querySelector('#qrView').style.display='none';document.querySelector('#receptionView').style.display='block'}
-function exportReception(){if(!receptionRows.length)return;const data=receptionRows.map((r,i)=>({'N°':i+1,'Código QR':r.qr||'','Tarja':'','Peso bruto':r.gross,'Peso neto':r.net,'Peso terreno':'','Variedad':''}));downloadExcel(data,'peso_recepcion_'+new Date().toISOString().slice(0,10))}
+function exportReception(){if(!receptionRows.length)return;const data=receptionRows.map((r,i)=>({'N°':i+1,'Código QR':r.qr||'','Tarja':'','Peso bruto':r.gross,'Peso neto':r.net,'Peso terreno':'','Variedad':''}));downloadExcel(data,'peso_recepcion_'+exportDay())}
 // The QR list is derived from persisted reception rows; this legacy mirror is only a cache.
 function saveScans(){try{writeActiveStore(STORAGE_KEY,JSON.stringify(scans))}catch(e){}}
 function syncScansFromReception(){scans=receptionRows.filter(r=>r.qr).map(r=>({folio:r.folio||r.qr,last4:r.qr,manual:r.manual||false}));seen=new Set(scans.filter(x=>x.folio&&x.folio!=='NN').map(x=>x.folio));}
@@ -121,6 +121,12 @@ function addWeightsImpl(){if(!activeStoreMatches())return;if(!weighSession||weig
  const nextRows=receptionRows.map(row=>({...row}));const qmode=(document.querySelector('input[name="qrWeightMode"]:checked')||{}).value||'complete';gross.forEach(g=>{const pending=qmode==='complete'?nextRows.find(r=>(r.qr||r.manual)&&(r.gross===''||r.gross===null||r.gross===undefined)):null;if(pending){pending.gross=g;pending.net=g-selectedTare;pending.tare=selectedTare}else{nextRows.push({gross:g,net:g-selectedTare,tare:selectedTare,qr:'',folio:'',manual:false,skipAuto:false})}});commitReception(nextRows,selectedTare);renderReception();els.forEach(x=>x.value='');els[0].focus();const m=document.querySelector('#weightMessage');m.textContent='Agregados: '+gross.map((g,i)=>g+' kg / neto '+(g-selectedTare)+' kg').join(' · ');m.className='status ok'}
 function restoreScans(){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(saved)){scans=saved;seen=new Set(scans.map(x=>x.folio));const r=scans[scans.length-1];if(r){last.textContent=r.last4;full.textContent=r.folio}}}catch(e){scans=[];seen=new Set();}}
 function restoreHistory(){try{const saved=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');weighHistory=Array.isArray(saved)?saved:[]}catch(e){weighHistory=[]}renderHistory();}
+// Direct export filenames follow the date in Chile, including summer/winter time.
+function exportDay(date=new Date()){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+ const part=type=>parts.find(p=>p.type===type).value;
+ return part('year')+'-'+part('month')+'-'+part('day');
+}
 function localDay(iso){const d=new Date(iso);return String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear()}
 function downloadExcel(data,name){const m=document.querySelector('#downloadMessage');if(typeof XLSX==='undefined'){if(m){m.style.display='block';m.textContent='No se pudo generar el archivo.';m.className='status err'}alert('No se pudo cargar el generador de Excel. Revisa la conexión e inténtalo nuevamente.');return}if(m){m.style.display='block';m.textContent='Descargando archivo…';m.className='status'}setTimeout(()=>{try{const ws=XLSX.utils.json_to_sheet(data);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Pesaje');XLSX.writeFile(wb,name+'.xlsx');if(m){m.textContent='Archivo descargado';m.className='status ok';setTimeout(()=>{m.style.display='none'},2500)}}catch(e){if(m){m.textContent='No se pudo descargar el archivo.';m.className='status err'}}},50)}function exportRows(items,name){if(!items.length)return;downloadExcel(items.map((r,i)=>({Orden:i+1,BIN:r.last4,Folio_BIN:r.folio})),name)}
 function exportHistory(i){let item;try{item=latestHistoryItem(i)}catch(e){showWeighMessage('No se pudo leer el historial. Intenta nuevamente.',true);return}if(!item)return;const p=item.record;if(p.mode==='calibre'){const items=Array.isArray(p.calibreRows)?p.calibreRows:[];if(!items.length)return;downloadExcel(items.map((r,j)=>({'#':j+1,Calibre:r.calibre,Bruto:r.gross??'',Neto:r.gross==null?'':r.gross-r.tare})),historyNumber(p)+'_'+p.day+'_calibres');return}const items=Array.isArray(p.receptionRows)?p.receptionRows:[];if(!items.length)return;const data=items.map((r,j)=>({'N°':j+1,'Código QR':r.qr||'','Tarja':'','Peso bruto':r.gross,'Peso neto':r.net,'Peso terreno':'','Variedad':''}));downloadExcel(data,historyNumber(p)+'_'+p.day)}
@@ -258,7 +264,7 @@ document.querySelector('#captureQr').onclick=showQr;document.querySelector('#bac
 }document.querySelector('#start').onclick=start;document.querySelector('#stop').onclick=stop;document.querySelector('#torch').onclick=toggleTorch;document.querySelector('#nn').onclick=addNN;document.querySelector('#manualAdd').onclick=addManual;document.querySelector('#manualBin').onkeydown=e=>{if(e.key==='Enter')addManual()};document.querySelector('#weighStart').onclick=startWeighing;document.querySelector('#weighStop').onclick=stopWeighing;
 document.querySelector('#clear').onclick=()=>{qrEditMode=!qrEditMode;render()};
 document.querySelector('#copy').onclick=async()=>{const text=receptionRows.map((r,i)=>(i+1)+' | '+(r.qr||'—')+' | Bruto '+r.gross+' | Neto '+r.net).join('\n');await navigator.clipboard.writeText(text);statusEl.textContent='Lista copiada';};
-document.querySelector('#csv').onclick=()=>exportRows(scans,`bins_leider_${new Date().toISOString().slice(0,10)}`);
+document.querySelector('#csv').onclick=()=>exportRows(scans,`bins_leider_${exportDay()}`);
 document.querySelector('#test').onclick=()=>{const raw=prompt('Pega aquí un enlace LEIDER para probar:');if(raw)add(raw.trim())};
 
 function inlineCalibreInputs(){return [1,2,3].map(i=>document.querySelector('#weightCalibre'+i))}
@@ -323,7 +329,7 @@ document.querySelector('#saveCalibre').onclick=calibreAdd;
 
 document.querySelector('#calibreName').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();calibreAdd()}};
 
-document.querySelector('#exportCalibres').onclick=()=>downloadExcel(calibreRows.map((r,i)=>({'#':i+1,'Calibre':r.calibre,'Bruto':r.gross??'','Neto':r.gross==null?'':r.gross-r.tare})), 'calibres_'+new Date().toISOString().slice(0,10));
+document.querySelector('#exportCalibres').onclick=()=>downloadExcel(calibreRows.map((r,i)=>({'#':i+1,'Calibre':r.calibre,'Bruto':r.gross??'','Neto':r.gross==null?'':r.gross-r.tare})), 'calibres_'+exportDay());
 try{rememberActiveStore()}catch(e){concurrentWeighMessage()}
 calibreLoad();
 function selectPlan(mode){return runPesajeWrite(()=>selectPlanImpl(mode))}

@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Lector BINS LEIDER</title>
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17202a;background:#f4f6f7}*{box-sizing:border-box}body{margin:0}.app{max-width:720px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 2px 12px #0001}h1{font-size:24px;margin:0 0 6px}.muted{color:#65717c;font-size:14px}.scanner{position:relative;overflow:hidden;border-radius:16px;background:#111;aspect-ratio:4/3;margin-top:12px}video{width:100%;height:100%;object-fit:cover}.frame{position:absolute;inset:18%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px #0005;pointer-events:none}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}button{border:0;border-radius:13px;padding:14px;font-size:16px;font-weight:700;background:#e8edf1;color:#17202a}button.primary{background:#17202a;color:white}button.danger{color:#a00}.last{text-align:center;padding:12px}.last small{display:block;color:#65717c}.last strong{display:block;font-size:52px;letter-spacing:3px;margin-top:2px}.status{text-align:center;font-weight:650;margin-top:8px}.list{width:100%;border-collapse:collapse}.list th,.list td{padding:10px;border-bottom:1px solid #e7eaec;text-align:left}.list th:first-child,.list td:first-child{width:55px;text-align:center}.empty{text-align:center;color:#7b8790;padding:24px}.count{font-weight:700}.ok{color:#087f23}.err{color:#b42318}
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17202a;background:#f4f6f7}*{box-sizing:border-box}body{margin:0}.app{max-width:720px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 2px 12px #0001}h1{font-size:24px;margin:0 0 6px}.muted{color:#65717c;font-size:14px}.scanner{position:relative;overflow:hidden;border-radius:16px;background:#111;aspect-ratio:4/3;margin-top:12px}video{width:100%;height:100%;object-fit:cover}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}button{border:0;border-radius:13px;padding:14px;font-size:16px;font-weight:700;background:#e8edf1;color:#17202a}button.primary{background:#17202a;color:white}button.danger{color:#a00}.last{text-align:center;padding:12px}.last small{display:block;color:#65717c}.last strong{display:block;font-size:52px;letter-spacing:3px;margin-top:2px}.status{text-align:center;font-weight:650;margin-top:8px}.list{width:100%;border-collapse:collapse}.list th,.list td{padding:10px;border-bottom:1px solid #e7eaec;text-align:left}.list th:first-child,.list td:first-child{width:55px;text-align:center}.empty{text-align:center;color:#7b8790;padding:24px}.count{font-weight:700}.ok{color:#087f23}.err{color:#b42318}
 .weight-line{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center}.weight-line.with-calibre{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.weight-line input{min-width:0;width:100%;border:1px solid #ccd3d8;border-radius:12px;padding:14px;font-size:20px}.calibre-entry[hidden],.calibre-keyboard[hidden]{display:none!important}.calibre-keyboard{padding:8px 11px;font-size:14px;white-space:nowrap;min-height:40px}@media(max-width:380px){.weight-line input{padding:12px 8px;font-size:16px}} 
 </style>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script></head>
 <body><main class="app">
 <div id="qrView" style="display:none"><section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>Lector BINS LEIDER</h1><button id="torch" disabled style="padding:7px 11px;font-size:13px;white-space:nowrap">Linterna</button></div><div class="muted">Escanea de corrido. La app extrae el folio BIN desde el QR, hace PIP y guarda los últimos 5 dígitos, omitiendo el primer cero.</div>
-<div class="scanner"><video id="video" playsinline muted></video><div class="frame" aria-hidden="true"></div></div>
+<div class="scanner"><video id="video" playsinline muted></video></div>
 <div id="status" class="status">Cámara detenida</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><label class="muted" for="cameraQuality">Calidad</label><select id="cameraQuality" style="font-size:16px;padding:6px 9px;border-radius:9px;border:1px solid #ccd3d8;background:white"><option value="auto">Automática</option><option value="sharp">Nítida</option><option value="fast">Rápida</option></select><small id="cameraDetails" class="muted" aria-live="polite"></small></div><div id="zoomBox" style="display:none;align-items:center;gap:10px;margin-top:10px"><span class="muted">Zoom</span><input id="zoom" type="range" min="1" max="1" step="0.1" value="1" style="flex:1;min-width:0"><span id="zoomValue" class="muted" style="min-width:42px;text-align:right">1.0×</span></div>
 <div class="buttons"><button id="start" class="primary">Iniciar cámara</button><button id="stop">Detener</button></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><input id="manualBin" inputmode="numeric" maxlength="5" placeholder="BINS 4 o 5 dígitos" style="min-width:0;width:150px;border:1px solid #ccd3d8;border-radius:12px;padding:9px 10px;font-size:16px"><button id="manualAdd" style="padding:9px 12px;font-size:14px">Agregar</button><button id="nn" style="padding:9px 16px;font-size:14px">+ NN</button></div><div style="margin-top:12px;border-top:1px solid #e7eaec;padding-top:10px"><label for="qrStartRow" style="font-weight:700;font-size:14px">Continuar desde fila N°</label><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input id="qrStartRow" type="number" min="1" step="1" inputmode="numeric" placeholder="Ej. 7" style="min-width:0;width:85px;font-size:16px;border:1px solid #ccd3d8;border-radius:10px;padding:9px"><button id="qrSetRow" type="button" style="padding:9px 12px;font-size:14px">Elegir fila</button><button id="qrAutoRow" type="button" style="padding:9px 10px;font-size:14px">Automático</button></div><div id="qrNextRow" class="muted" aria-live="polite" style="margin-top:7px"></div></div></section><section class="card last"><small>Último BINS leído</small><strong id="last">----</strong><span id="full" class="muted"></span></section><section class="card"><div class="buttons"><button id="backReception" class="primary">Volver a pesos</button><button id="copy">Copiar lista</button><button id="clear">Editar</button><button id="test">Probar enlace</button></div><button id="csv" style="display:none">Exportar</button></section><section class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>Lecturas del pesaje</b><span class="count"><span id="count">0</span> BINS</span></div><table id="qrResultTable" class="list"><thead><tr><th>#</th><th>QR</th><th>Bruto</th><th>Neto</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty">Todavía no hay pesos en este pesaje.</div></section></div>
 <div id="receptionView"><section class="card">
@@ -270,10 +270,9 @@ function editQrImpl(i){if(!activeWeighing()||!activeStoreMatches())return;const 
 function deleteQr(i){return runPesajeWrite(()=>deleteQrImpl(i))}
 function deleteQrImpl(i){if(!activeWeighing()||!activeStoreMatches())return;const nextRows=receptionRows.map(row=>({...row})),r=nextRows[i];if(!r)return;if(!confirm('¿Eliminar solamente el QR de la fila '+(i+1)+'?'))return;r.qr='';r.folio='';r.manual=false;r.skipAuto=true;commitReception(nextRows,selectedTare);if(editTarget===i)editTarget=null;syncScansFromReception();saveScans();renderReception();render();statusEl.textContent='QR eliminado. Para volver a leerlo, elige la fila '+(i+1)+'.';statusEl.className='status ok'}
 function render(){const next=nextQrRow();const hint=document.querySelector('#qrNextRow');hint.textContent=editTarget!==null?'Editar únicamente fila '+(editTarget+1):next>=0?'Próxima lectura: fila '+(next+1)+(qrSequenceFrom!==null?' · Desde fila elegida':' · Automático'):qrSequenceFrom!==null?'Sin filas pendientes desde la posición elegida.':'Sin pesos pendientes.';rows.innerHTML=receptionRows.map((r,i)=>`<tr><td>${i+1}</td><td style="${next===i?'background:#fff3cd;outline:2px solid #f0ad4e;outline-offset:-2px;border-radius:8px':''}"><b>${r.qr||'—'}</b>${qrEditMode?'<br><span style="display:inline-flex;gap:5px;margin-top:5px"><button onclick="editQr('+i+')" style="padding:6px 9px;font-size:12px">Editar</button><button onclick="deleteQr('+i+')" class="danger" style="padding:6px 9px;font-size:12px">Eliminar</button></span>':''}</td><td>${r.gross}</td><td>${r.net}</td></tr>`).join('');empty.style.display=receptionRows.length?'none':'block';count.textContent=receptionRows.filter(r=>r.qr).length;document.querySelector('#clear').textContent=qrEditMode?'Terminar edición':'Editar';}
-// The white frame is the reading area. Translate its CSS rectangle to original
+// The whole visible camera is the reading area. Translate its CSS rectangle to original
 // video pixels, including the center crop caused by object-fit:cover.
 let cameraStarting=false,cameraFrameId=null,cameraFrameKind=null,cameraLastTime=null,cameraCanvas=null,cameraQuality='auto',cameraSlowSamples=[],cameraReduced=false,cameraControlQueue=Promise.resolve(),cameraCanvasFallback=false,cameraLastNotice='';
-const cameraFrame=document.querySelector('.scanner .frame');
 const cameraDetails=document.querySelector('#cameraDetails');
 function qrReadRegion(vw,vh,v,f){
  if(!(vw>0&&vh>0&&v.width>0&&v.height>0&&f.width>0&&f.height>0))return null;
@@ -283,7 +282,7 @@ function qrReadRegion(vw,vh,v,f){
  const x1=clamp((f.left+f.width-left)/scale,0,vw),y1=clamp((f.top+f.height-top)/scale,0,vh);
  if(x1<=x0||y1<=y0)return null;
  // Padding lets the decoder see the white quiet zone; only centers inside the
- // original frame are accepted, so a second BIN outside cannot fill a row.
+ // visible image are accepted, so a second BIN outside cannot fill a row.
  const pad=Math.max(8,Math.min(x1-x0,y1-y0)*0.15);
  const sx=Math.max(0,Math.floor(x0-pad)),sy=Math.max(0,Math.floor(y0-pad));
  const ex=Math.min(vw,Math.ceil(x1+pad)),ey=Math.min(vh,Math.ceil(y1+pad));
@@ -389,7 +388,7 @@ async function start(){
    z.min=caps.zoom.min;z.max=caps.zoom.max;z.step=caps.zoom.step||0.1;z.value=Number.isFinite(settings.zoom)?settings.zoom:caps.zoom.min;zv.textContent=Number(z.value).toFixed(1)+'×';
    z.oninput=()=>{const n=Number(z.value);zv.textContent=n.toFixed(1)+'×';cameraApply(track,generation,{advanced:{zoom:n}}).catch(()=>{})};zb.style.display='flex';
   }
-  cameraHint(track);statusEl.textContent='Centra un solo QR dentro del recuadro';statusEl.className='status ok';
+  cameraHint(track);statusEl.textContent='Apunta a un solo código QR';statusEl.className='status ok';
   scheduleCameraFrame(generation);
  }catch(e){
   if(generation!==cameraGeneration)return;
@@ -419,7 +418,8 @@ async function scanLoop(generation,time=video.currentTime){
  try{
   if(video.readyState<2||!Number.isFinite(time)||time===cameraLastTime)return;
   cameraLastTime=time;
-  const region=qrReadRegion(video.videoWidth,video.videoHeight,video.getBoundingClientRect(),cameraFrame.getBoundingClientRect());
+  const visible=video.getBoundingClientRect();
+  const region=qrReadRegion(video.videoWidth,video.videoHeight,visible,visible);
   if(!region)return;
   let codes,ox=0,oy=0;
   const started=performance.now();
@@ -441,11 +441,11 @@ async function scanLoop(generation,time=video.currentTime){
   if(!running||generation!==cameraGeneration)return;
   const elapsed=performance.now()-started;
   const eligible=frameCodes(codes,region,ox,oy);
-  if(eligible.length>1)cameraNotice('Hay más de un QR dentro del recuadro. Centra solo un BIN.');
+  if(eligible.length>1)cameraNotice('Hay más de un QR en la imagen. Apunta a un solo BIN.');
   else if(eligible.length===1){
    cameraLastNotice='';
    await add(eligible[0].rawValue,generation);
-  }else if(cameraLastNotice){cameraLastNotice='';statusEl.textContent='Centra un solo QR dentro del recuadro';statusEl.className='status ok';}
+  }else if(cameraLastNotice){cameraLastNotice='';statusEl.textContent='Apunta a un solo código QR';statusEl.className='status ok';}
   await adaptCamera(elapsed,generation);
  }catch(e){if(running&&generation===cameraGeneration)cameraNotice('No se pudo analizar la imagen. Limpia la lente o vuelve a enfocar.')}
  finally{scheduleCameraFrame(generation)}

@@ -11,8 +11,8 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script></head>
 <body><main class="app">
 <div id="qrView" style="display:none"><section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>Lector BINS LEIDER</h1><button id="torch" disabled style="padding:7px 11px;font-size:13px;white-space:nowrap">Linterna</button></div><div class="muted">Escanea de corrido. La app extrae el folio BIN desde el QR, hace PIP y guarda los últimos 5 dígitos, omitiendo el primer cero.</div>
-<div class="scanner"><video id="video" playsinline muted></video><div class="frame"></div></div>
-<div id="status" class="status">Cámara detenida</div><div id="zoomBox" style="display:none;align-items:center;gap:10px;margin-top:10px"><span class="muted">Zoom</span><input id="zoom" type="range" min="1" max="1" step="0.1" value="1" style="flex:1;min-width:0"><span id="zoomValue" class="muted" style="min-width:42px;text-align:right">1.0×</span></div>
+<div class="scanner"><video id="video" playsinline muted></video><div class="frame" aria-hidden="true"></div></div>
+<div id="status" class="status">Cámara detenida</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><label class="muted" for="cameraQuality">Calidad</label><select id="cameraQuality" style="font-size:16px;padding:6px 9px;border-radius:9px;border:1px solid #ccd3d8;background:white"><option value="auto">Automática</option><option value="sharp">Nítida</option><option value="fast">Rápida</option></select><small id="cameraDetails" class="muted" aria-live="polite"></small></div><div id="zoomBox" style="display:none;align-items:center;gap:10px;margin-top:10px"><span class="muted">Zoom</span><input id="zoom" type="range" min="1" max="1" step="0.1" value="1" style="flex:1;min-width:0"><span id="zoomValue" class="muted" style="min-width:42px;text-align:right">1.0×</span></div>
 <div class="buttons"><button id="start" class="primary">Iniciar cámara</button><button id="stop">Detener</button></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><input id="manualBin" inputmode="numeric" maxlength="5" placeholder="BINS 4 o 5 dígitos" style="min-width:0;width:150px;border:1px solid #ccd3d8;border-radius:12px;padding:9px 10px;font-size:16px"><button id="manualAdd" style="padding:9px 12px;font-size:14px">Agregar</button><button id="nn" style="padding:9px 16px;font-size:14px">+ NN</button></div><div style="margin-top:12px;border-top:1px solid #e7eaec;padding-top:10px"><label for="qrStartRow" style="font-weight:700;font-size:14px">Continuar desde fila N°</label><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input id="qrStartRow" type="number" min="1" step="1" inputmode="numeric" placeholder="Ej. 7" style="min-width:0;width:85px;font-size:16px;border:1px solid #ccd3d8;border-radius:10px;padding:9px"><button id="qrSetRow" type="button" style="padding:9px 12px;font-size:14px">Elegir fila</button><button id="qrAutoRow" type="button" style="padding:9px 10px;font-size:14px">Automático</button></div><div id="qrNextRow" class="muted" aria-live="polite" style="margin-top:7px"></div></div></section><section class="card last"><small>Último BINS leído</small><strong id="last">----</strong><span id="full" class="muted"></span></section><section class="card"><div class="buttons"><button id="backReception" class="primary">Volver a pesos</button><button id="copy">Copiar lista</button><button id="clear">Editar</button><button id="test">Probar enlace</button></div><button id="csv" style="display:none">Exportar</button></section><section class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>Lecturas del pesaje</b><span class="count"><span id="count">0</span> BINS</span></div><table id="qrResultTable" class="list"><thead><tr><th>#</th><th>QR</th><th>Bruto</th><th>Neto</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty">Todavía no hay pesos en este pesaje.</div></section></div>
 <div id="receptionView"><section class="card">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0">Peso recepción</h1><span id="weighStatus" class="muted">Sin pesaje activo</span></div>
@@ -260,7 +260,7 @@ function stopWeighingImpl(){
 function beep(){try{audioCtx ||= new (window.AudioContext||window.webkitAudioContext)(); const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=1150;g.gain.setValueAtTime(.12,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.10);o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.10);if(navigator.vibrate)navigator.vibrate(45)}catch(e){}}
 function decodeLeider(raw){try{const u=new URL(raw);const data=u.searchParams.get('data');if(!data)return null;let b64=data.replace(/-/g,'+').replace(/_/g,'/');while(b64.length%4)b64+='=';const decoded=atob(b64);const parts=decoded.split('#');const folio=parts.find(x=>/^B\d+$/i.test(x));if(!folio)return null;const digits=folio.replace(/\D/g,'');return {folio:folio.toUpperCase(), last4:digits.slice(-5).replace(/^0(?=\d{4}$)/,''), decoded};}catch(e){return null}}
 function add(raw,generation=null){return runPesajeWrite(()=>{if(generation!==null&&(!running||generation!==cameraGeneration))return;return addImpl(raw)})}
-function addImpl(raw){if(!activeWeighing()||!activeStoreMatches())return;const now=Date.now();if(raw===lastRaw&&now-lastAt<1800)return;const r=decodeLeider(raw);if(!r){lastRaw=raw;lastAt=now;statusEl.textContent='QR leído, pero no corresponde a un BINS LEIDER';statusEl.className='status err';return}if(qrDuplicate(r)){lastRaw=raw;lastAt=now;statusEl.textContent='Duplicado omitido: '+r.last4;statusEl.className='status';beep();return}const assigned=assignQr(r);if(!assigned)return;lastRaw=raw;lastAt=now;last.textContent=r.last4;full.textContent=r.folio;if(!assigned.extra){statusEl.textContent='Asignado '+r.last4+' a la fila '+assigned.row;statusEl.className='status ok'}beep();saveScans();}
+function addImpl(raw){if(!activeWeighing()||!activeStoreMatches())return;const now=Date.now();if(raw===lastRaw&&now-lastAt<1800)return;const r=decodeLeider(raw);if(!r){lastRaw=raw;lastAt=now;statusEl.textContent='QR leído, pero no corresponde a un BINS LEIDER';statusEl.className='status err';return}if(qrDuplicate(r)){lastRaw=raw;lastAt=now;statusEl.textContent='Duplicado omitido: '+r.last4;statusEl.className='status';return}const assigned=assignQr(r);if(!assigned)return;lastRaw=raw;lastAt=now;last.textContent=r.last4;full.textContent=r.folio;if(!assigned.extra){statusEl.textContent='Asignado '+r.last4+' a la fila '+assigned.row;statusEl.className='status ok'}beep();saveScans();}
 function addNN(){return runPesajeWrite(()=>addNNImpl())}
 function addNNImpl(){if(!activeWeighing()||!activeStoreMatches())return;const r={folio:'NN',last4:'NN',manual:true};const assigned=assignQr(r);if(!assigned)return;last.textContent='NN';full.textContent='Sin código';if(!assigned.extra){statusEl.textContent='NN asignado a la fila '+assigned.row;statusEl.className='status ok'}beep();saveScans();}
 function addManual(){return runPesajeWrite(()=>addManualImpl())}
@@ -270,14 +270,202 @@ function editQrImpl(i){if(!activeWeighing()||!activeStoreMatches())return;const 
 function deleteQr(i){return runPesajeWrite(()=>deleteQrImpl(i))}
 function deleteQrImpl(i){if(!activeWeighing()||!activeStoreMatches())return;const nextRows=receptionRows.map(row=>({...row})),r=nextRows[i];if(!r)return;if(!confirm('¿Eliminar solamente el QR de la fila '+(i+1)+'?'))return;r.qr='';r.folio='';r.manual=false;r.skipAuto=true;commitReception(nextRows,selectedTare);if(editTarget===i)editTarget=null;syncScansFromReception();saveScans();renderReception();render();statusEl.textContent='QR eliminado. Para volver a leerlo, elige la fila '+(i+1)+'.';statusEl.className='status ok'}
 function render(){const next=nextQrRow();const hint=document.querySelector('#qrNextRow');hint.textContent=editTarget!==null?'Editar únicamente fila '+(editTarget+1):next>=0?'Próxima lectura: fila '+(next+1)+(qrSequenceFrom!==null?' · Desde fila elegida':' · Automático'):qrSequenceFrom!==null?'Sin filas pendientes desde la posición elegida.':'Sin pesos pendientes.';rows.innerHTML=receptionRows.map((r,i)=>`<tr><td>${i+1}</td><td style="${next===i?'background:#fff3cd;outline:2px solid #f0ad4e;outline-offset:-2px;border-radius:8px':''}"><b>${r.qr||'—'}</b>${qrEditMode?'<br><span style="display:inline-flex;gap:5px;margin-top:5px"><button onclick="editQr('+i+')" style="padding:6px 9px;font-size:12px">Editar</button><button onclick="deleteQr('+i+')" class="danger" style="padding:6px 9px;font-size:12px">Eliminar</button></span>':''}</td><td>${r.gross}</td><td>${r.net}</td></tr>`).join('');empty.style.display=receptionRows.length?'none':'block';count.textContent=receptionRows.filter(r=>r.qr).length;document.querySelector('#clear').textContent=qrEditMode?'Terminar edición':'Editar';}
-async function start(){if(running)return;const generation=++cameraGeneration;try{audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')await audioCtx.resume()}catch(e){}if(!('BarcodeDetector'in window)){statusEl.textContent='Este navegador no tiene lector QR compatible. Prueba Chrome/Android.';statusEl.className='status err';return}try{detector=new BarcodeDetector({formats:['qr_code']});const opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});if(generation!==cameraGeneration){opened.getTracks().forEach(t=>t.stop());return}stream=opened;video.srcObject=stream;await video.play();if(generation!==cameraGeneration)return;running=true;document.querySelector('#torch').disabled=false;try{const track=stream.getVideoTracks()[0],caps=track&&track.getCapabilities?track.getCapabilities():null;if(caps&&caps.zoom&&Number.isFinite(caps.zoom.min)&&Number.isFinite(caps.zoom.max)){const z=document.querySelector('#zoom'),zv=document.querySelector('#zoomValue'),zb=document.querySelector('#zoomBox'),settings=track.getSettings?track.getSettings():{};z.min=caps.zoom.min;z.max=caps.zoom.max;z.step=caps.zoom.step||0.1;z.value=Number.isFinite(settings.zoom)?settings.zoom:caps.zoom.min;zv.textContent=Number(z.value).toFixed(1)+'×';z.oninput=()=>{const n=Number(z.value);zv.textContent=n.toFixed(1)+'×';track.applyConstraints({advanced:[{zoom:n}]}).catch(()=>{})};zb.style.display='flex'}}catch(e){}statusEl.textContent='Apunta al QR';statusEl.className='status ok';scanLoop(generation);}catch(e){if(generation!==cameraGeneration)return;statusEl.textContent='No se pudo abrir la cámara. Revisa el permiso de cámara.';statusEl.className='status err';}}
-async function toggleTorch(){if(!stream)return;const track=stream.getVideoTracks()[0];if(!track)return;try{torchOn=!torchOn;await track.applyConstraints({advanced:[{torch:torchOn}]});document.querySelector('#torch').textContent=torchOn?'Apagar linterna':'Linterna';statusEl.textContent=torchOn?'Linterna encendida':'Linterna apagada';statusEl.className='status ok';}catch(e){torchOn=false;document.querySelector('#torch').textContent='Linterna';statusEl.textContent='Este navegador no permitió controlar la linterna';statusEl.className='status err';}}
-async function scanLoop(generation){if(!running||generation!==cameraGeneration)return;try{const codes=await detector.detect(video);for(const c of codes){if(!running||generation!==cameraGeneration)break;if(c.rawValue)await add(c.rawValue,generation)}}catch(e){}if(running&&generation===cameraGeneration)requestAnimationFrame(()=>scanLoop(generation))}
-function stop(){cameraGeneration++;running=false;torchOn=false;document.querySelector('#torch').textContent='Linterna';document.querySelector('#torch').disabled=true;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;document.querySelector('#zoomBox').style.display='none';statusEl.textContent='Cámara detenida';statusEl.className='status';}
+// The white frame is the reading area. Translate its CSS rectangle to original
+// video pixels, including the center crop caused by object-fit:cover.
+let cameraStarting=false,cameraFrameId=null,cameraFrameKind=null,cameraLastTime=null,cameraCanvas=null,cameraQuality='auto',cameraSlowSamples=[],cameraReduced=false,cameraControlQueue=Promise.resolve(),cameraCanvasFallback=false,cameraLastNotice='';
+const cameraFrame=document.querySelector('.scanner .frame');
+const cameraDetails=document.querySelector('#cameraDetails');
+function qrReadRegion(vw,vh,v,f){
+ if(!(vw>0&&vh>0&&v.width>0&&v.height>0&&f.width>0&&f.height>0))return null;
+ const scale=Math.max(v.width/vw,v.height/vh),left=v.left+(v.width-vw*scale)/2,top=v.top+(v.height-vh*scale)/2;
+ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+ const x0=clamp((f.left-left)/scale,0,vw),y0=clamp((f.top-top)/scale,0,vh);
+ const x1=clamp((f.left+f.width-left)/scale,0,vw),y1=clamp((f.top+f.height-top)/scale,0,vh);
+ if(x1<=x0||y1<=y0)return null;
+ // Padding lets the decoder see the white quiet zone; only centers inside the
+ // original frame are accepted, so a second BIN outside cannot fill a row.
+ const pad=Math.max(8,Math.min(x1-x0,y1-y0)*0.15);
+ const sx=Math.max(0,Math.floor(x0-pad)),sy=Math.max(0,Math.floor(y0-pad));
+ const ex=Math.min(vw,Math.ceil(x1+pad)),ey=Math.min(vh,Math.ceil(y1+pad));
+ return {x0,y0,x1,y1,sx,sy,w:ex-sx,h:ey-sy};
+}
+function frameCodes(codes,region,offsetX,offsetY){
+ const found=new Map();
+ for(const code of codes||[]){
+  if(!code?.rawValue||!code.boundingBox)continue;
+  const b=code.boundingBox,cx=offsetX+b.x+b.width/2,cy=offsetY+b.y+b.height/2;
+  if(![b.x,b.y,b.width,b.height,cx,cy].every(Number.isFinite)||b.width<=0||b.height<=0)continue;
+  if(cx>=region.x0&&cx<=region.x1&&cy>=region.y0&&cy<=region.y1)found.set(code.rawValue,code);
+ }
+ return [...found.values()];
+}
+function cameraTrack(){return stream?.getVideoTracks?.()[0]||null}
+function cameraHint(track=cameraTrack()){
+ let s={};try{s=track?.getSettings?.()||{}}catch(e){}const w=s.width||video.videoWidth,h=s.height||video.videoHeight;
+ cameraDetails.textContent=track&&w&&h?'Cámara: '+w+' × '+h+(s.focusMode==='continuous'?' · Enfoque continuo':'')+(cameraReduced?' · Auto: lectura rápida':''):'';
+}
+function cameraAlive(generation,track){return generation===cameraGeneration&&track===cameraTrack()}
+function cameraApply(track,generation,changes){
+ // Merge instead of replacing other lens/quality settings each time the user
+ // toggles torch or zoom. Serialize changes and discard obsolete streams.
+ const task=cameraControlQueue.catch(()=>{}).then(async()=>{
+  if(!cameraAlive(generation,track))return false;
+  const current=track.getConstraints?.()||{};
+  const advanced=Array.isArray(current.advanced)?current.advanced.map(x=>({...x})):[];
+  const advancedChanges=changes.advanced||{};
+  for(const key of Object.keys(advancedChanges)){
+   for(const item of advanced)delete item[key];
+  }
+  const merged={...current,...changes};delete merged.advanced;
+  const kept=advanced.filter(x=>Object.keys(x).length);
+  if(Object.keys(advancedChanges).length)kept.push(advancedChanges);
+  if(kept.length)merged.advanced=kept;
+  await track.applyConstraints(merged);
+  return cameraAlive(generation,track);
+ });
+ cameraControlQueue=task.catch(()=>{});
+ return task;
+}
+function qualityConstraints(quality){
+ return quality==='fast'?{width:{ideal:1280},height:{ideal:720}}:{width:{ideal:1920},height:{ideal:1080}};
+}
+async function setCameraQuality(quality){
+ if(!['auto','sharp','fast'].includes(quality))return;
+ cameraQuality=quality;cameraSlowSamples=[];cameraReduced=false;
+ const track=cameraTrack(),generation=cameraGeneration;
+ if(!track){cameraHint(null);return}
+ try{if(await cameraApply(track,generation,qualityConstraints(quality)))cameraHint(track)}
+ catch(e){if(cameraAlive(generation,track)){cameraDetails.textContent='No se pudo cambiar la resolución. Se mantiene la anterior.'}}
+}
+async function adaptCamera(elapsed,generation){
+ if(cameraQuality!=='auto'||cameraReduced||!running||generation!==cameraGeneration)return;
+ const track=cameraTrack(),settings=track?.getSettings?.()||{};
+ if(!track||Math.max(settings.width||video.videoWidth||0,settings.height||video.videoHeight||0)<=1280)return;
+ cameraSlowSamples.push(elapsed);
+ if(cameraSlowSamples.length<8)return;
+ // Only reduce after consistently slow decoding; never switch every frame.
+ const samples=cameraSlowSamples.splice(0);
+ if(samples.filter(n=>n>120).length<6)return;
+ cameraReduced=true;
+ try{if(await cameraApply(track,generation,qualityConstraints('fast')))cameraHint(track)}
+ catch(e){if(cameraAlive(generation,track)){cameraDetails.textContent='Se mantiene la resolución actual.'}}
+}
+function cameraNotice(message){
+ if(cameraLastNotice===message)return;
+ cameraLastNotice=message;
+ statusEl.textContent=message;statusEl.className='status';
+}
+async function start(){
+ if(running||cameraStarting)return;
+ const generation=++cameraGeneration;cameraStarting=true;
+ cameraSlowSamples=[];cameraReduced=false;cameraCanvasFallback=false;cameraLastTime=null;cameraLastNotice='';cameraControlQueue=Promise.resolve();
+ try{audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')await audioCtx.resume()}catch(e){}
+ if(generation!==cameraGeneration)return;
+ if(!('BarcodeDetector'in window)){cameraStarting=false;statusEl.textContent='Este navegador no tiene lector QR compatible. Prueba Chrome/Android.';statusEl.className='status err';return}
+ try{
+  detector=new BarcodeDetector({formats:['qr_code']});
+  const options={facingMode:{ideal:'environment'},frameRate:{ideal:30},...qualityConstraints(cameraQuality)};
+  let opened;
+  try{opened=await navigator.mediaDevices.getUserMedia({video:options,audio:false})}
+  catch(e){
+   if(generation!==cameraGeneration)return;
+   if(e.name!=='OverconstrainedError'&&e.name!=='TypeError')throw e;
+   opened=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},...qualityConstraints('fast')},audio:false});
+  }
+  if(generation!==cameraGeneration){opened.getTracks().forEach(t=>t.stop());return}
+  stream=opened;video.srcObject=stream;await video.play();
+  if(generation!==cameraGeneration)return;
+  const track=cameraTrack();let caps={};try{caps=track?.getCapabilities?.()||{}}catch(e){}
+  // This is optional. Cameras that implement default autofocus but do not
+  // expose focusMode keep working with the normal browser defaults.
+  if(caps.focusMode?.includes('continuous')){
+   try{await cameraApply(track,generation,{focusMode:{ideal:'continuous'}})}catch(e){}
+  }
+  if(generation!==cameraGeneration)return;
+  running=true;cameraStarting=false;
+  document.querySelector('#torch').disabled=false;
+  if(caps.zoom&&Number.isFinite(caps.zoom.min)&&Number.isFinite(caps.zoom.max)){
+   const z=document.querySelector('#zoom'),zv=document.querySelector('#zoomValue'),zb=document.querySelector('#zoomBox'),settings=track.getSettings?.()||{};
+   z.min=caps.zoom.min;z.max=caps.zoom.max;z.step=caps.zoom.step||0.1;z.value=Number.isFinite(settings.zoom)?settings.zoom:caps.zoom.min;zv.textContent=Number(z.value).toFixed(1)+'×';
+   z.oninput=()=>{const n=Number(z.value);zv.textContent=n.toFixed(1)+'×';cameraApply(track,generation,{advanced:{zoom:n}}).catch(()=>{})};zb.style.display='flex';
+  }
+  cameraHint(track);statusEl.textContent='Centra un solo QR dentro del recuadro';statusEl.className='status ok';
+  scheduleCameraFrame(generation);
+ }catch(e){
+  if(generation!==cameraGeneration)return;
+  stop();statusEl.textContent='No se pudo abrir la cámara. Revisa el permiso de cámara.';statusEl.className='status err';
+ }
+}
+async function toggleTorch(){
+ const track=cameraTrack(),generation=cameraGeneration;
+ if(!track)return;
+ const wanted=!torchOn;
+ try{
+  if(!await cameraApply(track,generation,{advanced:{torch:wanted}}))return;
+  torchOn=wanted;document.querySelector('#torch').textContent=torchOn?'Apagar linterna':'Linterna';statusEl.textContent=torchOn?'Linterna encendida':'Linterna apagada';statusEl.className='status ok';
+ }catch(e){if(cameraAlive(generation,track)){statusEl.textContent='Este navegador no permitió controlar la linterna';statusEl.className='status err'}}
+}
+function scheduleCameraFrame(generation){
+ if(!running||generation!==cameraGeneration)return;
+ if(typeof video.requestVideoFrameCallback==='function'){
+  cameraFrameKind='video';cameraFrameId=video.requestVideoFrameCallback((now,meta)=>scanLoop(generation,meta?.mediaTime??video.currentTime));
+ }else{
+  cameraFrameKind='animation';cameraFrameId=requestAnimationFrame(()=>scanLoop(generation,video.currentTime));
+ }
+}
+async function scanLoop(generation,time=video.currentTime){
+ if(!running||generation!==cameraGeneration)return;
+ cameraFrameId=null;
+ try{
+  if(video.readyState<2||!Number.isFinite(time)||time===cameraLastTime)return;
+  cameraLastTime=time;
+  const region=qrReadRegion(video.videoWidth,video.videoHeight,video.getBoundingClientRect(),cameraFrame.getBoundingClientRect());
+  if(!region)return;
+  let codes,ox=0,oy=0;
+  const started=performance.now();
+  if(!cameraCanvasFallback){
+   try{
+    cameraCanvas ||= document.createElement('canvas');
+    if(cameraCanvas.width!==region.w)cameraCanvas.width=region.w;
+    if(cameraCanvas.height!==region.h)cameraCanvas.height=region.h;
+    const ctx=cameraCanvas.getContext('2d');
+    if(!ctx)throw Error('canvas unavailable');
+    ctx.drawImage(video,region.sx,region.sy,region.w,region.h,0,0,region.w,region.h);
+    codes=await detector.detect(cameraCanvas);ox=region.sx;oy=region.sy;
+   }catch(e){cameraCanvasFallback=true}
+  }
+  if(!running||generation!==cameraGeneration)return;
+  // Older engines may accept video but not canvas. Keep the same region
+  // acceptance rule even when detection falls back to the full frame.
+  if(cameraCanvasFallback){codes=await detector.detect(video);ox=0;oy=0}
+  if(!running||generation!==cameraGeneration)return;
+  const elapsed=performance.now()-started;
+  const eligible=frameCodes(codes,region,ox,oy);
+  if(eligible.length>1)cameraNotice('Hay más de un QR dentro del recuadro. Centra solo un BIN.');
+  else if(eligible.length===1){
+   cameraLastNotice='';
+   await add(eligible[0].rawValue,generation);
+  }else if(cameraLastNotice){cameraLastNotice='';statusEl.textContent='Centra un solo QR dentro del recuadro';statusEl.className='status ok';}
+  await adaptCamera(elapsed,generation);
+ }catch(e){if(running&&generation===cameraGeneration)cameraNotice('No se pudo analizar la imagen. Limpia la lente o vuelve a enfocar.')}
+ finally{scheduleCameraFrame(generation)}
+}
+function stop(){
+ cameraGeneration++;running=false;cameraStarting=false;torchOn=false;cameraLastNotice='';cameraLastTime=null;
+ if(cameraFrameId!==null){
+  if(cameraFrameKind==='video')video.cancelVideoFrameCallback?.(cameraFrameId);
+  else if(typeof cancelAnimationFrame==='function')cancelAnimationFrame(cameraFrameId);
+  cameraFrameId=null;
+ }
+ document.querySelector('#torch').textContent='Linterna';document.querySelector('#torch').disabled=true;
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ video.srcObject=null;document.querySelector('#zoomBox').style.display='none';cameraDetails.textContent='';statusEl.textContent='Cámara detenida';statusEl.className='status';
+}
+
 document.querySelector('#captureQr').onclick=showQr;document.querySelector('#backReception').onclick=showReception;document.querySelector('#exportReception').onclick=exportReception;document.querySelector('#tara41').onchange=()=>setTare(41);document.querySelector('#tara44').onchange=()=>setTare(44);document.querySelector('#sendWeights').onclick=addWeights;for(let i=1;i<=3;i++){
  document.querySelector('#weight'+i).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(weighSession?.mode==='calibre')document.querySelector('#weightCalibre'+i).focus();else if(i<3)document.querySelector('#weight'+(i+1)).focus();else addWeights()}};
  document.querySelector('#weightCalibre'+i).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(i<3)document.querySelector('#weight'+(i+1)).focus();else addWeights()}};
-}document.querySelector('#start').onclick=start;document.querySelector('#stop').onclick=stop;document.querySelector('#torch').onclick=toggleTorch;document.querySelector('#nn').onclick=addNN;document.querySelector('#manualAdd').onclick=addManual;document.querySelector('#manualBin').onkeydown=e=>{if(e.key==='Enter')addManual()};document.querySelector('#weighStart').onclick=startWeighing;document.querySelector('#weighStop').onclick=stopWeighing;
+}document.querySelector('#cameraQuality').onchange=e=>setCameraQuality(e.target.value);document.querySelector('#start').onclick=start;document.querySelector('#stop').onclick=stop;document.querySelector('#torch').onclick=toggleTorch;document.querySelector('#nn').onclick=addNN;document.querySelector('#manualAdd').onclick=addManual;document.querySelector('#manualBin').onkeydown=e=>{if(e.key==='Enter')addManual()};document.querySelector('#weighStart').onclick=startWeighing;document.querySelector('#weighStop').onclick=stopWeighing;
 document.querySelector('#qrSetRow').onclick=selectQrStart;document.querySelector('#qrAutoRow').onclick=resetQrStart;document.querySelector('#qrStartRow').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();selectQrStart()}};
 document.querySelector('#clear').onclick=()=>{qrEditMode=!qrEditMode;render()};
 document.querySelector('#copy').onclick=async()=>{const text=receptionRows.map((r,i)=>(i+1)+' | '+(r.qr||'—')+' | Bruto '+r.gross+' | Neto '+r.net).join('\n');await navigator.clipboard.writeText(text);statusEl.textContent='Lista copiada';};
